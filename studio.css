@@ -1918,3 +1918,6 @@ body.sc-micset-on #scroller,body.sc-micset-on #guide,body.sc-micset-on #progress
 .sc-live-m.mine{align-self:flex-end;background:var(--fg);color:var(--accent-fg)}
 .sc-live-m.mine small{color:#55555a}
 .sc-live-stop{align-self:flex-start;color:var(--red);border-color:var(--hair)}
+.sc-live-row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+.sc-live-voice{color:var(--fg-dim)}
+.sc-live-voice.on{color:var(--fg);border-color:var(--fg)}

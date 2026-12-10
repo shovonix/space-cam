@@ -1108,11 +1108,11 @@ function init() {
   for (const v of [ui.vid, ui.ccVid]) v.addEventListener('loadedmetadata', () => v.play().catch(() => {}));
 
   // ---- Share live view (10 Dec 2026): a private link where up to three teammates watch the camera picture
-  // (never the mic) and send notes; no login. Engine: live-core.js. The recording never depends on it.
+  // and hear the mic (Voice switch on the card, on by default) and send notes; no login. Engine: live-core.js. The recording never depends on it.
   {
     const live = new LiveShare();
     const LIVE_IC = '<svg viewBox="0 0 24 24" class="sc-live-ic"><circle cx="12" cy="12" r="2.4"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg>';
-    const btn = h(`<button type="button" class="btn sc-prev-set sc-live-btn" id="scLiveBtn">${LIVE_IC}<span data-help="Gives you a private link. A teammate opens it in any browser and sees the camera picture live (no sound), and can send you notes about framing. Up to three people, no login. The link stops working when you stop sharing.">Share live view</span></button>`);
+    const btn = h(`<button type="button" class="btn sc-prev-set sc-live-btn" id="scLiveBtn">${LIVE_IC}<span data-help="Gives you a private link. A teammate opens it in any browser and sees the camera picture live and hears your mic (Voice can be turned off), and can send you notes about framing. They can't send sound or picture. Up to three people, no login. The link stops working when you stop sharing.">Share live view</span></button>`);
     ($('scGridBtn')?.closest('.sc-swgrid') || $('scPrevSet')).after(btn);
     const card = h(`<section class="sc-live" id="scLive" hidden aria-label="Live view sharing">
       <header><span class="sc-live-dot"></span><b>Live view</b><small id="scLiveSub"></small><button type="button" class="sc-live-min" id="scLiveMin" title="Fold" aria-label="Fold">–</button></header>
@@ -1120,7 +1120,7 @@ function init() {
         <div class="sc-live-link"><input id="scLiveLink" readonly aria-label="Link for teammates"><button type="button" class="btn" id="scLiveCopy">Copy link</button></div>
         <div class="sc-live-log" id="scLiveLog"><p class="sc-live-empty">Send the link to a teammate. Their notes show here.</p></div>
         <form class="sc-live-form" id="scLiveForm"><input id="scLiveText" maxlength="500" placeholder="Reply…" autocomplete="off"><button class="btn">Send</button></form>
-        <button type="button" class="btn sc-live-stop" id="scLiveStop">Stop sharing</button>
+        <div class="sc-live-row"><button type="button" class="btn sc-live-voice" id="scLiveVoice" aria-pressed="true"><span data-help="On: teammates hear your mic along with the picture. Off: picture only. Teammates can never send sound or picture, only notes. The recording is not touched either way.">Voice on</span></button><button type="button" class="btn sc-live-stop" id="scLiveStop">Stop sharing</button></div>
       </div></section>`);
     document.body.append(card);
     const sub = $('scLiveSub'), log = $('scLiveLog'), linkIn = $('scLiveLink');
@@ -1154,14 +1154,29 @@ function init() {
       if (live.state === 'off') return;
       const t = src === 'mac' ? (webOn() ? web.stream?.getVideoTracks()[0] : null) : (cam.state === 'connected' ? usbTrack() : null);
       live.setTrack(t || null); live.setInfo({ rec: !!(cam.recording || web.recording) });
+      voiceSync();
     };
+    // the sound to send: a copy of the open mic's track (raw, like the recording), only while Voice is on.
+    // A copy, so nothing done here can reach the track the recording reads.
+    let voiceSrc = null, voiceCopy = null;
+    const voiceOn = () => store.get('liveVoice', true) !== false;
+    const voiceSync = () => {
+      const m = live.state !== 'off' && voiceOn() && audio.state !== 'off' ? audio.stream?.getAudioTracks()[0] : null;
+      const want = m && m.readyState === 'live' ? m : null;
+      if (want !== voiceSrc) { voiceCopy?.stop(); voiceSrc = want; voiceCopy = want ? want.clone() : null; }
+      live.setAudio(voiceCopy);
+      const b = $('scLiveVoice'), on = voiceOn();
+      b.setAttribute('aria-pressed', on); b.classList.toggle('on', on);
+      b.querySelector('span').firstChild.textContent = !on ? 'Voice off' : want ? 'Voice on' : 'Voice on · no mic';
+    };
+    $('scLiveVoice').onclick = () => { store.set('liveVoice', !voiceOn()); voiceSync(); };
     let syncT = 0;
     // a new link each time: the old one is reused only when Space Cam comes back within 10 minutes (a reload mid-shoot)
     const KEEP_MS = 10 * 60 * 1000, seen = () => { if (live.state !== 'off' && live.key) store.set('liveSeen', Date.now()); };
     setInterval(seen, 20000); addEventListener('pagehide', seen);
     live.addEventListener('state', e => {
       clearInterval(syncT); if (live.state !== 'off') { sync(); syncT = setInterval(sync, 1000); }
-      if (live.state === 'off') { store.set('liveKey', ''); store.set('liveSeen', 0); log.innerHTML = '<p class="sc-live-empty">Send the link to a teammate. Their notes show here.</p>'; unread = 0; }
+      if (live.state === 'off') { voiceSync(); store.set('liveKey', ''); store.set('liveSeen', 0); log.innerHTML = '<p class="sc-live-empty">Send the link to a teammate. Their notes show here.</p>'; unread = 0; }
       if (e.detail.message) toast(e.detail.message, 'error');
       render();
     });

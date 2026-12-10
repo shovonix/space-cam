@@ -1,6 +1,6 @@
 // live-core.js — "Share live view" engine, no UI.
 // The shooter (LiveShare) sends the camera picture straight to up to three teammates (LiveView) over WebRTC,
-// picture only, never the mic. A chat channel rides along on the same connection. The two browsers find each
+// and the mic sound too while the shooter leaves Voice on. Teammates send nothing but notes. A chat channel rides along on the same connection. The two browsers find each
 // other through the small meeting point on the server (server/live-server.mjs); picture and chat don't pass through it.
 // No login: the link holds a random room name, nothing else.
 //
@@ -24,7 +24,7 @@ const post = (room, id, body) => fetch(`${API}/send?room=${room}&id=${id}`, { me
 
 export class LiveShare extends EventTarget {
   state = 'off'; link = ''; key = ''; room = '';
-  #id = rnd(18); #es = null; #peers = new Map(); #track = null; #info = { cam: false, rec: false }; #tries = 0; #retryT = 0;
+  #id = rnd(18); #es = null; #peers = new Map(); #track = null; #audio = null; #ms = new MediaStream(); #info = { cam: false, rec: false, mic: false }; #tries = 0; #retryT = 0;
 
   get viewers() { return [...this.#peers.values()].map(p => ({ id: p.pub, name: p.name, live: p.pc.connectionState === 'connected' })); }
 
@@ -48,6 +48,13 @@ export class LiveShare extends EventTarget {
     this.#track = track || null;
     for (const p of this.#peers.values()) { p.sender.replaceTrack(this.#track).catch(() => {}); this.#tune(p); }
     this.setInfo({ cam: !!track });
+  }
+  // the mic sound to send (a MediaStreamTrack), or null when Voice is off or no mic is open
+  setAudio(track) {
+    if (track === this.#audio) return;
+    this.#audio = track || null;
+    for (const p of this.#peers.values()) p.asender.replaceTrack(this.#audio).catch(() => {});
+    this.setInfo({ mic: !!track });
   }
   setInfo(info) {
     const next = { ...this.#info, ...info };
@@ -86,10 +93,11 @@ export class LiveShare extends EventTarget {
   async #join(pub) {
     this.#drop(pub, true);
     const pc = new RTCPeerConnection({ iceServers: ICE });
-    const p = { pub, pc, name: 'Viewer ' + pub.slice(1), dc: null, sender: null };
+    const p = { pub, pc, name: 'Viewer ' + pub.slice(1), dc: null, sender: null, asender: null };
     this.#peers.set(pub, p);
-    p.sender = pc.addTransceiver(this.#track || 'video', { direction: 'sendonly' }).sender;
-    if (this.#track) { /* addTransceiver(track) already carries it */ }
+    // one stream name for both, so the teammate's browser keeps picture and sound in step
+    p.sender = pc.addTransceiver(this.#track || 'video', { direction: 'sendonly', streams: [this.#ms] }).sender;
+    p.asender = pc.addTransceiver(this.#audio || 'audio', { direction: 'sendonly', streams: [this.#ms] }).sender;
     const dc = p.dc = pc.createDataChannel('chat', { ordered: true });
     dc.onopen = () => { try { dc.send(JSON.stringify({ t: 'info', ...this.#info })); } catch {} };
     dc.onmessage = e => this.#fromViewer(p, e.data);
@@ -144,7 +152,7 @@ export class LiveShare extends EventTarget {
 }
 
 export class LiveView extends EventTarget {
-  state = 'connecting'; stream = null; info = { cam: false, rec: false }; you = '';
+  state = 'connecting'; stream = null; info = { cam: false, rec: false, mic: false }; you = '';
   #room; #name; #id; #es = null; #pc = null; #dc = null; #failT = 0; #got = false;
 
   constructor(room, name) {
@@ -202,7 +210,7 @@ export class LiveView extends EventTarget {
       dc.onopen = () => { this.#hello(); this.dispatchEvent(new CustomEvent('info', { detail: this.info })); };
       dc.onmessage = ev => {
         let m; try { m = JSON.parse(ev.data); } catch { return; }
-        if (m.t === 'info') { this.#got = true; this.info = { cam: !!m.cam, rec: !!m.rec }; this.dispatchEvent(new CustomEvent('info', { detail: this.info })); if (pc.connectionState === 'connected') this.#set(this.info.cam ? 'live' : 'camoff'); }
+        if (m.t === 'info') { this.#got = true; this.info = { cam: !!m.cam, rec: !!m.rec, mic: !!m.mic }; this.dispatchEvent(new CustomEvent('info', { detail: this.info })); if (pc.connectionState === 'connected') this.#set(this.info.cam ? 'live' : 'camoff'); }
         else if (m.t === 'chat') { const text = clean(m.text); if (text) this.dispatchEvent(new CustomEvent('chat', { detail: { from: m.from, name: cleanName(m.name) || 'Teammate', text, mine: false } })); }
         else if (m.t === 'ended') { this.#es?.close(); this.#close(); this.#set('ended'); }
       };

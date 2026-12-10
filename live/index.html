@@ -34,6 +34,7 @@ video{width:100%;height:100%;object-fit:contain;background:#000;display:block}
 .tools{position:absolute;right:12px;bottom:12px;display:flex;gap:8px}
 .tools button{background:rgba(14,14,15,.8);border:1px solid var(--hair);color:var(--fg);border-radius:8px;padding:7px 10px;font:600 12px inherit;cursor:pointer}
 .tools button[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+.tools button:disabled{opacity:.5;cursor:default}
 aside{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--hair);background:var(--panel)}
 .who{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid var(--hair)}
 .who label{color:var(--dim);font-size:12px;white-space:nowrap}
@@ -59,11 +60,11 @@ form button:disabled,input:disabled{opacity:.45;cursor:default}
 </style>
 </head>
 <body>
-<header><b>Space Cam</b><small>Live view · picture only, no sound</small><span class="badge" id="badge"><i></i><span id="badgeT">Connecting</span></span></header>
+<header><b>Space Cam</b><small>Live view · you only watch and listen, nothing is sent from you but notes</small><span class="badge" id="badge"><i></i><span id="badgeT">Connecting</span></span></header>
 <main>
   <div class="frame" id="frame"><video id="v" autoplay playsinline muted></video><div class="grid" id="grid"></div></div>
   <div class="msg" id="msg"><div><h1 id="msgH">Connecting…</h1><p id="msgP"></p></div></div>
-  <div class="tools"><button type="button" id="gridBtn" aria-pressed="false" title="Rule-of-thirds lines, only on your screen">Grid</button><button type="button" id="fsBtn" title="Full screen">Full screen</button></div>
+  <div class="tools"><button type="button" id="sndBtn" aria-pressed="false" disabled title="The shooter’s voice">No sound</button><button type="button" id="gridBtn" aria-pressed="false" title="Rule-of-thirds lines, only on your screen">Grid</button><button type="button" id="fsBtn" title="Full screen">Full screen</button></div>
 </main>
 <aside>
   <div class="who"><label for="name">Your name</label><input id="name" maxlength="24" placeholder="Teammate" autocomplete="off"></div>
@@ -72,7 +73,7 @@ form button:disabled,input:disabled{opacity:.45;cursor:default}
   <form id="f"><input id="t" maxlength="500" placeholder="Write a note…" autocomplete="off" disabled><button id="send" disabled>Send</button></form>
 </aside>
 <script type="module">
-import { LiveView } from '../live-core.js?v=2026-12-10b';
+import { LiveView } from '../live-core.js?v=2026-12-10c';
 const $ = id => document.getElementById(id);
 const room = location.hash.slice(1);
 const TEXT = {
@@ -91,6 +92,7 @@ const show = (state, extra) => {
   const rec = state === 'live' && view?.info.rec;
   $('badge').className = 'badge' + (rec ? ' rec' : state === 'live' ? ' live' : '');
   $('badgeT').textContent = rec ? 'Recording' : state === 'live' ? 'Live' : state === 'camoff' ? 'Camera off' : state === 'ended' ? 'Ended' : state === 'waiting' ? 'Waiting' : state === 'full' ? 'Full' : state === 'failed' || state === 'bad' ? 'Not connected' : 'Connecting';
+  snd();
   const chat = !!view?.canChat && !['ended', 'full', 'failed', 'bad'].includes(state);
   $('t').disabled = $('send').disabled = !chat; document.querySelectorAll('#quick button').forEach(b => (b.disabled = !chat));
 };
@@ -103,7 +105,13 @@ const add = ({ name, text, mine }) => {
 };
 document.addEventListener('visibilitychange', () => { if (!document.hidden) document.title = 'Space Cam · Live view'; });
 
-let view = null;
+let view = null, hear = false; // browsers start a page silent: the sound comes on with one tap, then stays on
+function snd() {
+  const mic = !!view?.info.mic && ['live', 'camoff'].includes(view.state), b = $('sndBtn');
+  b.disabled = !mic; b.textContent = !mic ? 'No sound' : hear ? 'Sound on' : 'Tap for sound'; b.setAttribute('aria-pressed', mic && hear);
+  $('v').muted = !hear;
+}
+$('sndBtn').onclick = () => { hear = !hear; snd(); if (hear) $('v').play().catch(() => {}); };
 try { $('name').value = localStorage.getItem('spaceCam.liveName') || ''; } catch {}
 for (const q of ['Move left', 'Move right', 'Too much headroom', 'Come closer', 'Looks good']) {
   const b = document.createElement('button'); b.type = 'button'; b.textContent = q; b.disabled = true; b.onclick = () => view?.say(q); $('quick').append(b);

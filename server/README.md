@@ -1,6 +1,6 @@
 # Share live view: meeting point
 
-`live-server.js` lets the shooter's browser and a teammate's browser find each other. Picture and notes go
+`live-server.mjs` lets the shooter's browser and a teammate's browser find each other. Picture and notes go
 directly between the two browsers; this service only passes short connection notes and stores nothing.
 Node 18 or newer, no packages.
 
@@ -22,7 +22,7 @@ On localhost the page talks to `http://localhost:8791/live-api`; on the live sit
    [Service]
    User=spacecam
    WorkingDirectory=/home/spacecam/htdocs/spacecam.shovonix.dev
-   ExecStart=/usr/bin/node server/live-server.js
+   ExecStart=/usr/bin/node server/live-server.mjs
    Environment=PORT=8791
    Restart=always
    RestartSec=2
@@ -54,7 +54,7 @@ On localhost the page talks to `http://localhost:8791/live-api`; on the live sit
 
 4. Check: `curl -s https://spacecam.shovonix.dev/live-api/health` → `{"ok":true,"rooms":0,"peers":0}`
 
-## After a deploy that changes `server/live-server.js`
+## After a deploy that changes `server/live-server.mjs`
 `systemctl restart spacecam-live` (people watching reconnect by themselves within a few seconds).
 
 ## Limits

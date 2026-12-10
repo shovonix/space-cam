@@ -1,7 +1,7 @@
 // live-core.js — "Share live view" engine, no UI.
 // The shooter (LiveShare) sends the camera picture straight to up to three teammates (LiveView) over WebRTC,
 // picture only, never the mic. A chat channel rides along on the same connection. The two browsers find each
-// other through the small meeting point on the server (server/live-server.js); picture and chat don't pass through it.
+// other through the small meeting point on the server (server/live-server.mjs); picture and chat don't pass through it.
 // No login: the link holds a random room name, nothing else.
 //
 // LiveShare  events: 'state' (off | connecting | on | error), 'viewers', 'chat' {from, name, text, mine}

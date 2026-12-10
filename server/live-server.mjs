@@ -1,9 +1,9 @@
-// live-server.js — the meeting point for "Share live view" (see live-core.js).
+// live-server.mjs — the meeting point for "Share live view" (see live-core.js).
 // The picture and the chat never pass through here: they go straight from the shooter's browser to each
 // teammate's browser (WebRTC). This service only passes the short connection notes the two browsers need
 // to find each other, and forgets them at once. Nothing is stored, nothing is logged except start-up and errors.
 //
-// Node only, no packages:  PORT=8791 node server/live-server.js
+// Node only, no packages:  PORT=8791 node server/live-server.mjs
 // On the VPS it runs as a systemd service behind nginx (/live-api/ → 127.0.0.1:8791); see server/README.md.
 //
 //   GET  /live-api/events?room=R&id=S[&key=K]   Server-Sent Events. With the room's key: the shooter. Without: a viewer.

@@ -10,7 +10,7 @@
     {
       "name": "space-cam-live",
       "runtimeExecutable": "env",
-      "runtimeArgs": ["LIVE_DEV_ORIGINS=http://localhost:8000", "node", "server/live-server.js"],
+      "runtimeArgs": ["LIVE_DEV_ORIGINS=http://localhost:8000", "node", "server/live-server.mjs"],
       "port": 8791
     }
   ]

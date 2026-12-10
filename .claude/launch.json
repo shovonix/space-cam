@@ -6,6 +6,12 @@
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "8000"],
       "port": 8000
+    },
+    {
+      "name": "space-cam-live",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["LIVE_DEV_ORIGINS=http://localhost:8000", "node", "server/live-server.js"],
+      "port": 8791
     }
   ]
 }

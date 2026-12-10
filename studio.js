@@ -9,6 +9,7 @@ const { AudioCore } = await import('./audio-core.js' + V);
 const { WebcamCore } = await import('./webcam-core.js' + V);
 const { AssistCore, FACE_MB } = await import('./assist-core.js' + V);
 const { VoiceClean, cleanDefaults } = await import('./voice-clean-core.js' + V);
+const { LiveShare } = await import('./live-core.js' + V);
 const CLEAN_DEFAULTS = await cleanDefaults();
 try { if (localStorage.getItem('spaceCam.triedVoice')) document.body.classList.add('sc-tried-voice'); if (JSON.parse(localStorage.getItem('spaceCam.triedLight'))) document.body.classList.add('sc-tried-light'); if (JSON.parse(localStorage.getItem('spaceCam.triedFrame'))) document.body.classList.add('sc-tried-frame'); } catch {}
 
@@ -1105,6 +1106,81 @@ function init() {
   const wakeVids = () => { for (const v of [ui.vid, ui.ccVid]) if (v.srcObject && v.paused) v.play().catch(() => {}); };
   document.addEventListener('pointerdown', wakeVids, true);
   for (const v of [ui.vid, ui.ccVid]) v.addEventListener('loadedmetadata', () => v.play().catch(() => {}));
+
+  // ---- Share live view (10 Dec 2026): a private link where up to three teammates watch the camera picture
+  // (never the mic) and send notes; no login. Engine: live-core.js. The recording never depends on it.
+  {
+    const live = new LiveShare();
+    const LIVE_IC = '<svg viewBox="0 0 24 24" class="sc-live-ic"><circle cx="12" cy="12" r="2.4"/><path d="M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 19.1a10 10 0 0 1 0-14.2M19.1 4.9a10 10 0 0 1 0 14.2"/></svg>';
+    const btn = h(`<button type="button" class="btn sc-prev-set sc-live-btn" id="scLiveBtn">${LIVE_IC}<span data-help="Gives you a private link. A teammate opens it in any browser and sees the camera picture live (no sound), and can send you notes about framing. Up to three people, no login. The link stops working when you stop sharing.">Share live view</span></button>`);
+    ($('scGridBtn')?.closest('.sc-swgrid') || $('scPrevSet')).after(btn);
+    const card = h(`<section class="sc-live" id="scLive" hidden aria-label="Live view sharing">
+      <header><span class="sc-live-dot"></span><b>Live view</b><small id="scLiveSub"></small><button type="button" class="sc-live-min" id="scLiveMin" title="Fold" aria-label="Fold">–</button></header>
+      <div class="sc-live-body">
+        <div class="sc-live-link"><input id="scLiveLink" readonly aria-label="Link for teammates"><button type="button" class="btn" id="scLiveCopy">Copy link</button></div>
+        <div class="sc-live-log" id="scLiveLog"><p class="sc-live-empty">Send the link to a teammate. Their notes show here.</p></div>
+        <form class="sc-live-form" id="scLiveForm"><input id="scLiveText" maxlength="500" placeholder="Reply…" autocomplete="off"><button class="btn">Send</button></form>
+        <button type="button" class="btn sc-live-stop" id="scLiveStop">Stop sharing</button>
+      </div></section>`);
+    document.body.append(card);
+    const sub = $('scLiveSub'), log = $('scLiveLog'), linkIn = $('scLiveLink');
+    let unread = 0;
+    const fold = on => { card.classList.toggle('folded', on); $('scLiveMin').textContent = on ? '+' : '–'; $('scLiveMin').title = on ? 'Open' : 'Fold'; if (!on) { unread = 0; render(); log.scrollTop = log.scrollHeight; } };
+    function render() {
+      const on = live.state !== 'off', n = live.viewers.filter(v => v.live).length;
+      card.hidden = !on; btn.classList.toggle('on', on);
+      btn.querySelector('span').firstChild.textContent = on ? (n ? `Sharing · ${n} watching` : 'Sharing live view') : 'Share live view';
+      sub.textContent = live.state === 'connecting' ? 'Connecting…' : live.state === 'error' ? 'Not connected' : (n ? live.viewers.filter(v => v.live).map(v => v.name).join(', ') : 'Nobody watching yet') + (unread ? ` · ${unread} new` : '');
+      card.classList.toggle('bad', live.state === 'error'); card.classList.toggle('new', unread > 0);
+      linkIn.value = live.link;
+    }
+    const addMsg = ({ name, text, mine }) => {
+      log.querySelector('.sc-live-empty')?.remove();
+      const m = h(`<div class="sc-live-m${mine ? ' mine' : ''}"><small></small><span></span></div>`);
+      m.querySelector('small').textContent = name; m.querySelector('span').textContent = text; // plain text only: a note can never run as code
+      log.append(m); while (log.children.length > 200) log.firstChild.remove();
+      log.scrollTop = log.scrollHeight;
+    };
+    // the picture to send: the Mac camera's own video, or the USB live-view frames drawn into a canvas
+    let cv = null, cvTrack = null, drawing = false;
+    const usbTrack = () => { if (!cvTrack) { cv = document.createElement('canvas'); cv.width = 1024; cv.height = 680; cv.getContext('2d').fillRect(0, 0, 1, 1); cvTrack = cv.captureStream().getVideoTracks()[0]; } return cvTrack; };
+    cam.addEventListener('frame', async e => {
+      if (!cvTrack || drawing || !live.viewers.length) return; // nobody watching: no work
+      drawing = true;
+      try { const bmp = await createImageBitmap(e.detail.blob); if (cv.width !== bmp.width || cv.height !== bmp.height) { cv.width = bmp.width; cv.height = bmp.height; } cv.getContext('2d').drawImage(bmp, 0, 0); bmp.close(); } catch {}
+      drawing = false;
+    });
+    const sync = () => {
+      if (live.state === 'off') return;
+      const t = src === 'mac' ? (webOn() ? web.stream?.getVideoTracks()[0] : null) : (cam.state === 'connected' ? usbTrack() : null);
+      live.setTrack(t || null); live.setInfo({ rec: !!(cam.recording || web.recording) });
+    };
+    let syncT = 0;
+    live.addEventListener('state', e => {
+      clearInterval(syncT); if (live.state !== 'off') { sync(); syncT = setInterval(sync, 1000); }
+      if (live.state === 'off') { store.set('liveKey', ''); log.innerHTML = '<p class="sc-live-empty">Send the link to a teammate. Their notes show here.</p>'; unread = 0; }
+      if (e.detail.message) toast(e.detail.message, 'error');
+      render();
+    });
+    live.addEventListener('viewers', render);
+    live.addEventListener('chat', e => { addMsg(e.detail); if (!e.detail.mine) { if (card.classList.contains('folded')) { unread++; fold(false); } } render(); });
+    btn.onclick = async () => {
+      if (live.state !== 'off') return fold(!card.classList.contains('folded') ? true : false);
+      await live.start(); store.set('liveKey', live.key); fold(false); render();
+    };
+    $('scLiveMin').onclick = () => fold(!card.classList.contains('folded'));
+    $('scLiveCopy').onclick = async () => {
+      const b = $('scLiveCopy');
+      try { await navigator.clipboard.writeText(live.link); b.textContent = 'Copied ✓'; } catch { linkIn.select(); b.textContent = 'Press ⌘C'; }
+      setTimeout(() => (b.textContent = 'Copy link'), 1600);
+    };
+    linkIn.onfocus = () => linkIn.select();
+    $('scLiveForm').onsubmit = e => { e.preventDefault(); const t = $('scLiveText'); if (live.say(t.value)) t.value = ''; };
+    $('scLiveStop').onclick = () => live.stop();
+    // a reload in the middle of a shoot keeps the same link
+    { const k = store.get('liveKey', ''); if (k) live.start(k).then(() => { fold(true); render(); }).catch(() => {}); }
+    render();
+  }
   // ---- Camera dropdown: USB cameras that are plugged in (and allowed before) + every camera the Mac sees ----
   const usbName = d => { const n = cameraName(d?.productName || ''); return n === 'Connected' ? (d?.manufacturerName ? `${d.manufacturerName} camera` : 'USB camera') : n; };
   async function fillCamPick() {

@@ -1156,9 +1156,12 @@ function init() {
       live.setTrack(t || null); live.setInfo({ rec: !!(cam.recording || web.recording) });
     };
     let syncT = 0;
+    // a new link each time: the old one is reused only when Space Cam comes back within 10 minutes (a reload mid-shoot)
+    const KEEP_MS = 10 * 60 * 1000, seen = () => { if (live.state !== 'off' && live.key) store.set('liveSeen', Date.now()); };
+    setInterval(seen, 20000); addEventListener('pagehide', seen);
     live.addEventListener('state', e => {
       clearInterval(syncT); if (live.state !== 'off') { sync(); syncT = setInterval(sync, 1000); }
-      if (live.state === 'off') { store.set('liveKey', ''); log.innerHTML = '<p class="sc-live-empty">Send the link to a teammate. Their notes show here.</p>'; unread = 0; }
+      if (live.state === 'off') { store.set('liveKey', ''); store.set('liveSeen', 0); log.innerHTML = '<p class="sc-live-empty">Send the link to a teammate. Their notes show here.</p>'; unread = 0; }
       if (e.detail.message) toast(e.detail.message, 'error');
       render();
     });
@@ -1166,7 +1169,7 @@ function init() {
     live.addEventListener('chat', e => { addMsg(e.detail); if (!e.detail.mine) { if (card.classList.contains('folded')) { unread++; fold(false); } } render(); });
     btn.onclick = async () => {
       if (live.state !== 'off') return fold(!card.classList.contains('folded') ? true : false);
-      await live.start(); store.set('liveKey', live.key); fold(false); render();
+      await live.start(); store.set('liveKey', live.key); seen(); fold(false); render();
     };
     $('scLiveMin').onclick = () => fold(!card.classList.contains('folded'));
     $('scLiveCopy').onclick = async () => {
@@ -1178,7 +1181,9 @@ function init() {
     $('scLiveForm').onsubmit = e => { e.preventDefault(); const t = $('scLiveText'); if (live.say(t.value)) t.value = ''; };
     $('scLiveStop').onclick = () => live.stop();
     // a reload in the middle of a shoot keeps the same link
-    { const k = store.get('liveKey', ''); if (k) live.start(k).then(() => { fold(true); render(); }).catch(() => {}); }
+    { const k = store.get('liveKey', ''), fresh = Date.now() - (+store.get('liveSeen', 0) || 0) < KEEP_MS;
+      if (k && fresh) live.start(k).then(() => { fold(true); render(); }).catch(() => {});
+      else if (k) { store.set('liveKey', ''); store.set('liveSeen', 0); } }
     render();
   }
   // ---- Camera dropdown: USB cameras that are plugged in (and allowed before) + every camera the Mac sees ----

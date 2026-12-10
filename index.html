@@ -32,7 +32,7 @@ html.scp-r #stage{right:0!important}
 </style>
 <script src="coi-serviceworker.js"></script>
 <!-- Space Cam styles in the head: nothing paints unstyled on reload (keep its ?v= the same as studio.js at the bottom) -->
-<link rel="stylesheet" href="studio.css?v=2026-12-10">
+<link rel="stylesheet" href="studio.css?v=2026-12-10b">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#0A0A0B">
 <meta name="mobile-web-app-capable" content="yes">
@@ -858,9 +858,8 @@ body.touch #screen-note{order:5;margin-top:12px;padding:10px 12px;font-size:12px
 <!-- What's new: edit before every deploy (see CLAUDE.md). Shown in the update notice and once after the reload. Plain words, one line each. -->
 <script type="application/json" id="sc-changes">
 {
-  "added": [
-    "Share live view (Camera tab): send a private link and a teammate watches your camera picture live in any browser, no login and no sound. Up to three people.",
-    "Notes on the live view: teammates write framing notes that show on your screen right away, and you can reply."
+  "fixed": [
+    "Share live view: a new link each time. The old link is only kept when Space Cam comes back within 10 minutes (a reload in the middle of a shoot); before, sharing could turn itself on again days later with the old link."
   ]
 }
 </script>
@@ -5661,7 +5660,7 @@ var qrcode = function() {
   });
 
   // ---- Build/version indicator (control window top bar) ----
-  var APP_VERSION = 'v1.0.14 beta'; // bump with each deploy (v1.0 beta, then v1.0.1 beta … until the public v1.0): shows in the logo chip, and open copies get the "new version" toast
+  var APP_VERSION = 'v1.0.15 beta'; // bump with each deploy (v1.0 beta, then v1.0.1 beta … until the public v1.0): shows in the logo chip, and open copies get the "new version" toast
   if(buildMeta && !isStageWindow){
     buildMeta.textContent = APP_VERSION;
     // the version lives on the bottom line now, beside the copyright: "Space Cam v1.8.1 © shovonix"
@@ -6286,4 +6285,4 @@ window.claude.hot.snapshot(function(){ return { state: state }; });
 </script>
 <!-- Bump ?v= on every deploy so browsers load the new files instead of cached ones.
      studio.js passes the same ?v= on to every file it loads (engines, workers). -->
-<script type="module" src="studio.js?v=2026-12-10"></script>
+<script type="module" src="studio.js?v=2026-12-10b"></script>
